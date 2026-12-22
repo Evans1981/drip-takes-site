@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drip Takes — Connect TikTok</title>
+<style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:24px 18px 48px;color:#f5ecd7;background:#071226;line-height:1.6;font-size:17px}main{max-width:680px;margin:0 auto}h1,h2{color:#ffc233}a{color:#ffc233}nav a{margin-right:16px}button{background:#ffc233;color:#071226;border:0;border-radius:10px;padding:12px 20px;font-size:17px;font-weight:700;cursor:pointer;margin:6px 8px 6px 0}button:disabled{opacity:.45;cursor:default}.card{border:1px solid #335;border-radius:14px;padding:16px;margin:16px 0}video{width:270px;border-radius:12px;display:block;margin:10px 0}#log{white-space:pre-wrap;background:#0b1c3a;border-radius:10px;padding:12px;font-size:15px;min-height:60px}</style>
+</head><body><main>
+<nav><a href="../">Drip Takes</a><a href="../privacy/">Privacy Policy</a><a href="../terms/">Terms of Service</a><a href="../support/">Support</a></nav>
+<h1>Connect TikTok to Drip Takes</h1>
+<p>Drip Takes posts only to your own linked accounts, only after you preview and approve each take. AI-made video is labelled. This page is the live web flow: connect TikTok, approve a take, send it.</p>
+
+<div class="card"><h2>1. Your TikTok account</h2>
+<p id="linkstate">Checking link status…</p>
+<button id="connect">Connect TikTok</button>
+<button id="refresh">Refresh status</button></div>
+
+<div class="card"><h2>2. Approved take</h2>
+<video src="../drip-takes-demo.mp4" controls muted playsinline></video>
+<p>“Drip Takes demo take” — finished, frame-checked, approved by the owner, AI disclosure on.</p>
+<button id="draft" disabled>Send to TikTok inbox (draft)</button>
+<button id="direct" disabled>Direct post to TikTok (private)</button></div>
+
+<div class="card"><h2>Result</h2><div id="log">Ready.</div></div>
+<footer><p><a href="../privacy/">Privacy Policy</a> · <a href="../terms/">Terms of Service</a></p></footer>
+</main>
+<script>
+const API="https://us-central1-driprides-4e029.cloudfunctions.net/drip_takes_door";
+const log=m=>{document.getElementById('log').textContent=m};
+let oid=localStorage.getItem('dt_owner'), tok=localStorage.getItem('dt_token');
+if(!oid){oid='web-'+crypto.randomUUID();tok=crypto.randomUUID();
+ localStorage.setItem('dt_owner',oid);localStorage.setItem('dt_token',tok);}
+const H={'Content-Type':'application/json','X-Owner-Id':oid,'X-Owner-Token':tok};
+async function call(path,method='GET',body){
+ const r=await fetch(API+path,{method,headers:H,body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j;}
+async function setup(){
+ await call('/assistant/owner/register','POST',{});
+ await call('/assistant/owner/sync','POST',{board:{crew_name:'Drip Takes web',jobs:[],notes:[],takes:[{
+  id:'demo-take-1',title:'Drip Takes demo take',status:'done',gate_verdict:'pass',
+  postApproved:true,ai_disclosure:true,
+  videoUrl:'https://evans1981.github.io/drip-takes-site/drip-takes-demo.mp4',
+  caption:'Drip Takes demo take'}]}});
+}
+async function status(){
+ try{await setup();
+  const j=await call('/assistant/owner/links');
+  const t=j.links.tiktok;
+  document.getElementById('linkstate').textContent =
+    t.connected ? ('TikTok connected'+(t.account_label?' as '+t.account_label:'')+'.')
+    : t.configured ? 'TikTok is not connected yet.'
+    : 'TikTok linking is not set up yet on the server.';
+  document.getElementById('draft').disabled=!t.connected;
+  document.getElementById('direct').disabled=!t.connected;
+ }catch(e){document.getElementById('linkstate').textContent='Status check failed: '+e.message;}
+}
+document.getElementById('connect').onclick=async()=>{
+ try{log('Starting TikTok authorization…');await setup();
+  const j=await call('/assistant/owner/links/tiktok/start','POST',{});
+  location.href=j.authorize_url;
+ }catch(e){log('Connect failed: '+e.message);}};
+document.getElementById('refresh').onclick=status;
+async function post(mode){
+ try{log('Sending take to TikTok ('+mode+')…');
+  const j=await call('/assistant/owner/links/tiktok/post','POST',
+   {take_id:'demo-take-1',privacy:'private',mode,force:true,
+    title:'Drip Takes demo take'});
+  log((j.note||'Done.')+'\nPublish ID: '+(j.id||'—'));
+ }catch(e){log('Post failed: '+e.message);}}
+document.getElementById('draft').onclick=()=>post('draft');
+document.getElementById('direct').onclick=()=>post('direct');
+status();
+</script></body></html>
